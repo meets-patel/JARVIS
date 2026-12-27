@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag to publish"
         required: false
-        default: "v2.1.0"
+        default: "v2.2.0"
 
 permissions:
   contents: write
@@ -71,6 +71,7 @@ jobs:
 
       - name: Verify APK signature, ABI, bundled models, and zero INTERNET permission
         run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
           APK="app/build/outputs/apk/release/app-release.apk"
           AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
@@ -81,14 +82,15 @@ jobs:
           fi
           unzip -l "$APK" | grep "assets/models/"
           mkdir -p release_out
-          cp "$APK" release_out/JARVIS-Local-AI-Assistant-v2.1.0-arm64-signed.apk
-          (cd release_out && sha256sum JARVIS-Local-AI-Assistant-v2.1.0-arm64-signed.apk > SHA256SUMS.txt)
+          OUT_NAME="JARVIS-Local-AI-Assistant-${TAG}-arm64-signed.apk"
+          cp "$APK" "release_out/$OUT_NAME"
+          (cd release_out && sha256sum "$OUT_NAME" > SHA256SUMS.txt)
           cat release_out/SHA256SUMS.txt
 
       - name: Upload APK as GitHub Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-v2.1.0-arm64-signed-apk
+          name: JARVIS-${{ inputs.tag || github.ref_name }}-arm64-signed-apk
           path: release_out/*
 
       - name: Publish GitHub Release with APK
@@ -97,20 +99,22 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: "JARVIS – Local AI Assistant ${{ inputs.tag || github.ref_name }} (ARM64 Offline)"
           body: |
-            **JARVIS – Local AI Assistant v2.1.0** — Developed by **Meet Patel**
+            **JARVIS – Local AI Assistant ${{ inputs.tag || github.ref_name }}** — Developed by **Meet Patel**
 
-            Optimized for **iQOO Z7 Pro** (MediaTek Dimensity 7200, 8 GB RAM, ARM64, Android 13+ / Funtouch OS).
+            ### What's New in v2.2.0
+            - **Fixed Back Button:** Back navigates to Core tab and then minimizes to background (`moveTaskToBack`) instead of exiting/killing JARVIS.
+            - **Much Better Hearing (Hybrid STT + DSP):** Android 13+ On-Device SpeechRecognizer (`EXTRA_PREFER_OFFLINE = true`) for accurate English-India / Hindi / Gujarati / Hinglish + hardware `NoiseSuppressor`, `AcousticEchoCanceler`, `AutomaticGainControl`, DC-offset removal, and Vosk DSP fallback.
+            - **Human-Like Interactive Dialogue:** Hands-free continuous follow-up conversation mode, wake chime feedback, warm witty Hinglish/English conversational brain, and upgraded warm personality prompt.
+            - **Expanded Phone Controls:** Brightness, Silent/Vibrate/Normal mode, Media Play/Pause/Next/Prev, Wi-Fi/Bluetooth/Internet/Sound/Display/Battery Settings Panels, Camera, smart app aliases (`YT`, `WA`, `Insta`, `Calc`), YouTube/Google Search, WhatsApp/Email composers (always confirmed!), and **chained multi-commands** (*"torch on and volume 70%"*).
+            - **Always-On Background Service:** Default `ALWAYS ON` (no 30-min auto-stop), survives Recents swipe (`onTaskRemoved`), auto-resumes after low-battery charge or thermal cool-down.
 
-            ### Built-in Inside APK (Ready on First Launch)
-            - **Vosk English (US)** offline voice & *"Hey Jarvis"* wake word
-            - **Vosk Hindi (IN)** offline speech recognition
+            ### Built-in Inside APK
+            - **Vosk English (US) + Hindi (IN)** offline speech models
             - **ML Kit Bundled Offline OCR** & **PDFBox PDF Reader**
-            - **LiteRT-LM Runtime** (`0.11.0`) — CPU 4-thread & GPU fallback
             - **Zero `INTERNET` & Zero `ACCESS_NETWORK_STATE` permissions** (verified in CI)
 
-            ### Optional External Model Downloads
-            - **Gemma 3 1B IT INT4 (`.litertlm`, ~584 MB):** https://huggingface.co/litert-community/Gemma3-1B-IT — import via **Models → Import LLM** (or `scripts/push_gemma_model.sh`)
-            - **Vosk Gujarati (`~100 MB`):** https://alphacephei.com/vosk/models — import via **Models → + Gujarati**
+            ### Optional External LLM
+            - **Gemma 3 1B IT INT4 (`.litertlm`, ~584 MB):** https://huggingface.co/litert-community/Gemma3-1B-IT — import via **Models → Import LLM**
           files: |
-            release_out/JARVIS-Local-AI-Assistant-v2.1.0-arm64-signed.apk
+            release_out/*.apk
             release_out/SHA256SUMS.txt

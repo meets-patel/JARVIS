@@ -26,9 +26,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * Explicit user-activated foreground service for offline wake-word & voice command listening.
- * Always displays a persistent visible notification with Pause/Resume and Stop controls.
- * Never starts automatically on boot or secretly records audio.
+ * Always-available explicit user-activated foreground voice service.
+ * Survives Recents swipe (onTaskRemoved), restarts cleanly on START_STICKY if user enabled Wake Mode,
+ * and shows a persistent notification with Pause/Resume and Stop controls.
  */
 class JarvisVoiceService : Service() {
 
@@ -39,31 +39,35 @@ class JarvisVoiceService : Service() {
 
     companion object {
         fun startListening(context: Context) {
-            val intent = Intent(context, JarvisVoiceService::class.java).apply {
-                action = Constants.ACTION_START_LISTENING
-            }
-            context.startForegroundService(intent)
+            context.startForegroundService(
+                Intent(context, JarvisVoiceService::class.java).apply {
+                    action = Constants.ACTION_START_LISTENING
+                }
+            )
         }
 
         fun stopListening(context: Context) {
-            val intent = Intent(context, JarvisVoiceService::class.java).apply {
-                action = Constants.ACTION_STOP_LISTENING
-            }
-            context.startService(intent)
+            context.startService(
+                Intent(context, JarvisVoiceService::class.java).apply {
+                    action = Constants.ACTION_STOP_LISTENING
+                }
+            )
         }
 
         fun pauseListening(context: Context) {
-            val intent = Intent(context, JarvisVoiceService::class.java).apply {
-                action = Constants.ACTION_PAUSE_LISTENING
-            }
-            context.startService(intent)
+            context.startService(
+                Intent(context, JarvisVoiceService::class.java).apply {
+                    action = Constants.ACTION_PAUSE_LISTENING
+                }
+            )
         }
 
         fun resumeListening(context: Context) {
-            val intent = Intent(context, JarvisVoiceService::class.java).apply {
-                action = Constants.ACTION_RESUME_LISTENING
-            }
-            context.startService(intent)
+            context.startService(
+                Intent(context, JarvisVoiceService::class.java).apply {
+                    action = Constants.ACTION_RESUME_LISTENING
+                }
+            )
         }
     }
 
@@ -102,20 +106,41 @@ class JarvisVoiceService : Service() {
             }
 
             Constants.ACTION_TRIGGER_PTT -> {
-                promoteToForeground(AssistantStatus.RECORDING, "Push-to-talk active…")
+                promoteToForeground(AssistantStatus.RECORDING, "Listening to your voice…")
                 orchestrator.startPushToTalk()
                 return START_STICKY
             }
 
+            null -> {
+                // System restarted service after memory kill: only keep alive if user left Wake Mode ON!
+                serviceScope.launch {
+                    val enabled = app.container.settings.current().backgroundListeningEnabled
+                    if (!enabled || !app.container.audioCapture.hasRecordPermission()) {
+                        releaseWakeLock()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    } else {
+                        promoteToForeground(AssistantStatus.WAKE_LISTENING, "Always-on wake listening active…")
+                        acquireSessionWakeLock(app)
+                        orchestrator.startBackgroundSession(onSessionTimeout = {
+                            releaseWakeLock()
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        })
+                        startStateObserver(app)
+                    }
+                }
+                return START_STICKY
+            }
+
             else -> {
-                // Verify RECORD_AUDIO before promoting to microphone FGS
                 if (!app.container.audioCapture.hasRecordPermission()) {
                     Log.w(tag, "Microphone permission missing; stopping service safely.")
                     orchestrator.reportError("Microphone permission is required for voice listening.")
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                promoteToForeground(AssistantStatus.WAKE_LISTENING, "Initializing offline wake listener…")
+                promoteToForeground(AssistantStatus.WAKE_LISTENING, "Listening for \"Hey Jarvis\" offline…")
                 acquireSessionWakeLock(app)
                 orchestrator.startBackgroundSession(onSessionTimeout = {
                     releaseWakeLock()
@@ -126,6 +151,22 @@ class JarvisVoiceService : Service() {
                 return START_STICKY
             }
         }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep the user-activated background service alive even if app is swiped from Recents!
+        val app = application as? JarvisApplication
+        if (app != null) {
+            serviceScope.launch {
+                val shouldStayAlive = app.container.settings.current().backgroundListeningEnabled &&
+                    app.container.audioCapture.hasRecordPermission()
+                if (shouldStayAlive) {
+                    Log.i(tag, "Task removed from Recents; keeping JARVIS Wake Service alive.")
+                    runCatching { startListening(applicationContext) }
+                }
+            }
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun promoteToForeground(status: AssistantStatus, detail: String) {
@@ -147,17 +188,15 @@ class JarvisVoiceService : Service() {
         observerStarted = true
         serviceScope.launch {
             app.container.orchestrator.uiState.collectLatest { state ->
-                if (!state.serviceActive && state.status == AssistantStatus.IDLE) {
-                    return@collectLatest
-                }
+                if (!state.serviceActive && state.status == AssistantStatus.IDLE) return@collectLatest
                 val text = when (state.status) {
-                    AssistantStatus.WAKE_LISTENING -> "Listening locally for \"Hey Jarvis\" • Mic Active"
-                    AssistantStatus.RECORDING -> state.liveTranscript.ifBlank { "Recording your command…" }
-                    AssistantStatus.PROCESSING -> "Processing locally…"
-                    AssistantStatus.SPEAKING -> "Speaking response (mic paused)…"
+                    AssistantStatus.WAKE_LISTENING -> "Always listening for \"Hey Jarvis\" • Mic Active"
+                    AssistantStatus.RECORDING -> state.liveTranscript.ifBlank { "Listening carefully…" }
+                    AssistantStatus.PROCESSING -> "Thinking…"
+                    AssistantStatus.SPEAKING -> "Speaking reply (mic paused)…"
                     AssistantStatus.PAUSED -> "Paused • Tap Resume to continue"
-                    AssistantStatus.ERROR -> state.lastError ?: "Voice service warning"
-                    AssistantStatus.IDLE -> "JARVIS idle"
+                    AssistantStatus.ERROR -> state.lastError ?: "Voice service attention"
+                    AssistantStatus.IDLE -> "JARVIS ready"
                 }
                 updateNotification(state.status, text)
             }
@@ -171,42 +210,32 @@ class JarvisVoiceService : Service() {
 
     private fun buildNotification(status: AssistantStatus, detail: String): Notification {
         val openPi = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
+            this, 0,
+            Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val stopPi = PendingIntent.getService(
-            this,
-            1,
+            this, 1,
             Intent(this, JarvisVoiceService::class.java).apply { action = Constants.ACTION_STOP_LISTENING },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val isPaused = status == AssistantStatus.PAUSED
-        val pauseResumeIntent = Intent(this, JarvisVoiceService::class.java).apply {
-            action = if (isPaused) Constants.ACTION_RESUME_LISTENING else Constants.ACTION_PAUSE_LISTENING
-        }
         val pauseResumePi = PendingIntent.getService(
-            this,
-            2,
-            pauseResumeIntent,
+            this, 2,
+            Intent(this, JarvisVoiceService::class.java).apply {
+                action = if (isPaused) Constants.ACTION_RESUME_LISTENING else Constants.ACTION_PAUSE_LISTENING
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val title = when (status) {
-            AssistantStatus.WAKE_LISTENING -> "JARVIS • Wake Listening"
-            AssistantStatus.RECORDING -> "JARVIS • Listening"
+            AssistantStatus.WAKE_LISTENING -> "JARVIS • Always Listening"
+            AssistantStatus.RECORDING -> "JARVIS • Hearing You"
             AssistantStatus.PROCESSING -> "JARVIS • Thinking"
             AssistantStatus.SPEAKING -> "JARVIS • Speaking"
             AssistantStatus.PAUSED -> "JARVIS • Paused"
             AssistantStatus.ERROR -> "JARVIS • Attention"
-            AssistantStatus.IDLE -> "JARVIS • Offline Ready"
+            AssistantStatus.IDLE -> "JARVIS • Ready"
         }
-
         return NotificationCompat.Builder(this, Constants.CHANNEL_VOICE_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
@@ -226,15 +255,14 @@ class JarvisVoiceService : Service() {
     private fun acquireSessionWakeLock(app: JarvisApplication) {
         serviceScope.launch {
             val timeoutMin = app.container.settings.current().sessionTimeoutMinutes
-            val durationMs = if (timeoutMin > 0) timeoutMin * 60_000L else 60 * 60_000L
+            // Use 2-hour renewable window in always-on mode to keep CPU attentive without draining excessively
+            val durationMs = if (timeoutMin > 0) timeoutMin * 60_000L else 120 * 60_000L
             runCatching { wakeLock?.acquire(durationMs) }
         }
     }
 
     private fun releaseWakeLock() {
-        runCatching {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
-        }
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
     }
 
     override fun onDestroy() {

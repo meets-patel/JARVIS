@@ -4,8 +4,10 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -212,6 +214,25 @@ private fun JarvisRootApp(activity: MainActivity, viewModel: MainViewModel) {
             NavTab("Models", Icons.Filled.Memory),
             NavTab("Settings", Icons.Filled.Settings)
         )
+    }
+
+    // Prevent accidental app exit on Back press: return to Core tab or minimize cleanly to background!
+    BackHandler(enabled = true) {
+        when {
+            assistantState.pendingConfirmation != null -> viewModel.cancelPendingAction()
+            forceShowWizard -> forceShowWizard = false
+            currentTab != 0 -> currentTab = 0
+            else -> {
+                if (assistantState.serviceActive) {
+                    Toast.makeText(
+                        context,
+                        "JARVIS background mein chal raha hai — band karne ke liye notification mein Stop dabayein.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                activity.moveTaskToBack(true)
+            }
+        }
     }
 
     JarvisTheme(themeMode = settings.themeMode, fontScale = settings.fontScale) {

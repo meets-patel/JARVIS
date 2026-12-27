@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.DeleteForever
@@ -103,14 +105,39 @@ fun SettingsScreen(
 
         // 1. Voice, Custom Wake Phrases & TTS
         item {
+            var nameDraft by remember(settings.userName) { mutableStateOf(settings.userName) }
             GlassPanel(modifier = Modifier.fillMaxWidth()) {
-                SectionHeader("VOICE, WAKE WORD & OFFLINE TTS")
-                Text("Speech Language", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("en-US" to "EN-US", "en-IN" to "EN-IN", "hi-IN" to "Hindi", "gu-IN" to "Gujarati").forEach { (code, label) ->
-                        FilterChip(selected = settings.selectedLanguage == code, onClick = { onUpdateSettings { it.copy(selectedLanguage = code, ttsVoiceName = null) } }, label = { Text(label) })
+                SectionHeader("VOICE, INTERACTIVITY & OFFLINE TTS")
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    label = { Text("Your Name (for personal greetings)") },
+                    placeholder = { Text("Meet") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        TextButton(onClick = { onUpdateSettings { it.copy(userName = nameDraft.trim()) } }) { Text("Save") }
+                    }
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Recognition Engine", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.meetpatel.jarvis.data.prefs.SpeechEngineMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = settings.speechEngineMode == mode,
+                            onClick = { onUpdateSettings { it.copy(speechEngineMode = mode) } },
+                            label = { Text(mode.label, maxLines = 1) }
+                        )
                     }
                 }
+                Text("Speech Language", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("en-US" to "EN", "en-IN" to "EN-IN", "hi-IN" to "Hindi", "gu-IN" to "Gujarati").forEach { (code, label) ->
+                        FilterChip(selected = settings.selectedLanguage == code, onClick = { onUpdateSettings { it.copy(selectedLanguage = code, ttsVoiceName = null) } }, label = { Text(label, maxLines = 1) })
+                    }
+                }
+                ToggleRow("Hands-Free Continuous Dialogue", settings.continuousConversation) { v -> onUpdateSettings { it.copy(continuousConversation = v) } }
+                ToggleRow("Wake Detection Chime", settings.wakeChimeEnabled) { v -> onUpdateSettings { it.copy(wakeChimeEnabled = v) } }
                 ToggleRow("Wake Word (“Hey Jarvis”)", settings.wakeWordEnabled) { v -> onUpdateSettings { it.copy(wakeWordEnabled = v) } }
                 OutlinedTextField(
                     value = wakeDraft,
@@ -324,19 +351,21 @@ fun SettingsScreen(
                     Text("ABOUT", style = MaterialTheme.typography.titleMedium, color = palette.accent)
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("${Constants.APP_NAME} v2.0.0", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
+                Text("${Constants.APP_NAME} v2.2.0", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
                 Text(Constants.AUTHOR_CREDIT, style = MaterialTheme.typography.titleMedium, color = palette.accent, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Built-in inside this APK (ready immediately):\n" +
-                        "• Vosk English (US) + Hindi (IN) offline speech & \"Hey Jarvis\" wake word\n" +
+                        "• Hybrid STT: Android 13+ On-Device Speech + bundled Vosk EN/HI offline wake word\n" +
+                        "• Hardware Mic DSP (NoiseSuppressor, EchoCanceler, AGC) & Wake Chime\n" +
+                        "• Interactive Hinglish/English dialogue, chained commands & always-on background mode\n" +
                         "• ML Kit bundled offline OCR & PDFBox PDF reader\n" +
                         "• Offline RAG, Flashcards/MCQ, Routines, Expenses, Habits\n" +
                         "• Quick Settings Tile, Home Widget, Floating Orb, Biometric Lock, AES-256-GCM Backup\n\n" +
                         "External downloads (per license & size):\n" +
                         "• Gemma 3 1B INT4 (.litertlm, ~584 MB) — import in Models tab or push via ADB\n" +
                         "• Vosk Gujarati (100 MB) — import in Models tab\n" +
-                        "• Offline TTS voice packs — Android Settings → Text-to-speech",
+                        "• Offline TTS / Speech Services voice packs — Android Settings → Languages / TTS",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )

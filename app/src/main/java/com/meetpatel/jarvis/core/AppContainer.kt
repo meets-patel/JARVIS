@@ -10,6 +10,7 @@ import com.meetpatel.jarvis.data.prefs.SettingsRepository
 import com.meetpatel.jarvis.data.repository.JarvisRepository
 import com.meetpatel.jarvis.service.ReminderScheduler
 import com.meetpatel.jarvis.viewmodel.AssistantOrchestrator
+import com.meetpatel.jarvis.voice.AndroidOnDeviceSpeechEngine
 import com.meetpatel.jarvis.voice.AudioCaptureController
 import com.meetpatel.jarvis.voice.TtsManager
 import com.meetpatel.jarvis.voice.VoskSpeechEngine
@@ -27,6 +28,7 @@ class AppContainer(context: Context) {
     val llmEngine: LiteRtLmEngine = LiteRtLmEngine(appContext)
     val audioCapture: AudioCaptureController = AudioCaptureController(appContext)
     val speechEngine: VoskSpeechEngine = VoskSpeechEngine()
+    val androidSttEngine: AndroidOnDeviceSpeechEngine = AndroidOnDeviceSpeechEngine(appContext)
     val wakeWordDetector: WakeWordDetector = WakeWordDetector(speechEngine)
     val ttsManager: TtsManager = TtsManager(appContext)
     val actionExecutor: ActionExecutor = ActionExecutor(appContext, repository, reminderScheduler)
@@ -39,6 +41,7 @@ class AppContainer(context: Context) {
         modelManager = modelManager,
         modelAssetInstaller = modelAssetInstaller,
         speechEngine = speechEngine,
+        androidSttEngine = androidSttEngine,
         wakeWordDetector = wakeWordDetector,
         audioCapture = audioCapture,
         ttsManager = ttsManager,

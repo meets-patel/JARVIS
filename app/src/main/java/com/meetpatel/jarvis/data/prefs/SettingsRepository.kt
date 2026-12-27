@@ -26,40 +26,49 @@ enum class FontScaleOption(val scale: Float, val label: String) {
 }
 enum class LlmBackendPref { CPU, GPU }
 enum class VoiceGenderPref { FEMALE, MALE, DEFAULT }
+enum class SpeechEngineMode(val label: String) {
+    AUTO("Smart Hybrid"),
+    ANDROID_OFFLINE("Android Offline"),
+    VOSK_ONLY("Vosk Only")
+}
 
 data class JarvisSettings(
     val onboardingCompleted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val fontScale: FontScaleOption = FontScaleOption.NORMAL,
     val hapticsEnabled: Boolean = true,
+    val userName: String = "",
 
     // Speech & language
     val selectedLanguage: String = "en-US",
     val activeSttModelId: String? = null,
+    val speechEngineMode: SpeechEngineMode = SpeechEngineMode.AUTO,
     val wakeWordEnabled: Boolean = true,
     val wakeWordSensitivity: Float = 0.65f,
-    val customWakePhrases: String = "", // comma-separated custom aliases
+    val customWakePhrases: String = "",
+    val wakeChimeEnabled: Boolean = true,
+    val continuousConversation: Boolean = true,
     val showLiveTranscript: Boolean = true,
     val speakReplies: Boolean = true,
 
     // TTS
     val ttsVoiceGender: VoiceGenderPref = VoiceGenderPref.MALE,
     val ttsVoiceName: String? = null,
-    val ttsRate: Float = 1.0f,
-    val ttsPitch: Float = 0.95f,
+    val ttsRate: Float = 0.98f,
+    val ttsPitch: Float = 0.98f,
 
-    // Background operation & battery
+    // Background operation & battery (default 0 = Always On while Wake Mode is active!)
     val backgroundListeningEnabled: Boolean = false,
-    val sessionTimeoutMinutes: Int = 30,
-    val batterySaverThreshold: Int = 15,
+    val sessionTimeoutMinutes: Int = 0,
+    val batterySaverThreshold: Int = 10,
     val autoPauseOnThermal: Boolean = true,
 
     // Offline AI Engine
     val activeLlmModelId: String? = null,
     val llmBackend: LlmBackendPref = LlmBackendPref.CPU,
     val maxTokens: Int = 512,
-    val temperature: Double = 0.7,
-    val topK: Int = 20,
+    val temperature: Double = 0.78,
+    val topK: Int = 24,
     val topP: Double = 0.92,
     val rememberContext: Boolean = true,
     val autoSummarizeHistory: Boolean = true,
@@ -67,7 +76,7 @@ data class JarvisSettings(
     val activePersonaId: String = "jarvis",
     val systemPrompt: String = Constants.DEFAULT_SYSTEM_PROMPT,
 
-    // v2.0 Security, Productivity & System Integrations
+    // Security, Productivity & System Integrations
     val biometricLockEnabled: Boolean = false,
     val floatingOrbEnabled: Boolean = false,
     val notificationReaderEnabled: Boolean = false,
@@ -81,12 +90,16 @@ class SettingsRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val FONT_SCALE = stringPreferencesKey("font_scale")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
+        val USER_NAME = stringPreferencesKey("user_name")
 
         val SELECTED_LANG = stringPreferencesKey("selected_language")
         val ACTIVE_STT_ID = stringPreferencesKey("active_stt_model_id")
+        val SPEECH_ENGINE = stringPreferencesKey("speech_engine_mode")
         val WAKE_ENABLED = booleanPreferencesKey("wake_word_enabled")
         val WAKE_SENSITIVITY = floatPreferencesKey("wake_word_sensitivity")
         val CUSTOM_WAKE = stringPreferencesKey("custom_wake_phrases")
+        val WAKE_CHIME = booleanPreferencesKey("wake_chime_enabled")
+        val CONTINUOUS_CONV = booleanPreferencesKey("continuous_conversation")
         val SHOW_LIVE_TRANSCRIPT = booleanPreferencesKey("show_live_transcript")
         val SPEAK_REPLIES = booleanPreferencesKey("speak_replies")
 
@@ -123,26 +136,30 @@ class SettingsRepository(private val context: Context) {
         themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
         fontScale = prefs[Keys.FONT_SCALE]?.let { runCatching { FontScaleOption.valueOf(it) }.getOrNull() } ?: FontScaleOption.NORMAL,
         hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
+        userName = prefs[Keys.USER_NAME] ?: "",
         selectedLanguage = prefs[Keys.SELECTED_LANG] ?: "en-US",
         activeSttModelId = prefs[Keys.ACTIVE_STT_ID],
+        speechEngineMode = prefs[Keys.SPEECH_ENGINE]?.let { runCatching { SpeechEngineMode.valueOf(it) }.getOrNull() } ?: SpeechEngineMode.AUTO,
         wakeWordEnabled = prefs[Keys.WAKE_ENABLED] ?: true,
         wakeWordSensitivity = prefs[Keys.WAKE_SENSITIVITY] ?: 0.65f,
         customWakePhrases = prefs[Keys.CUSTOM_WAKE] ?: "",
+        wakeChimeEnabled = prefs[Keys.WAKE_CHIME] ?: true,
+        continuousConversation = prefs[Keys.CONTINUOUS_CONV] ?: true,
         showLiveTranscript = prefs[Keys.SHOW_LIVE_TRANSCRIPT] ?: true,
         speakReplies = prefs[Keys.SPEAK_REPLIES] ?: true,
         ttsVoiceGender = prefs[Keys.TTS_GENDER]?.let { runCatching { VoiceGenderPref.valueOf(it) }.getOrNull() } ?: VoiceGenderPref.MALE,
         ttsVoiceName = prefs[Keys.TTS_VOICE_NAME],
-        ttsRate = prefs[Keys.TTS_RATE] ?: 1.0f,
-        ttsPitch = prefs[Keys.TTS_PITCH] ?: 0.95f,
+        ttsRate = prefs[Keys.TTS_RATE] ?: 0.98f,
+        ttsPitch = prefs[Keys.TTS_PITCH] ?: 0.98f,
         backgroundListeningEnabled = prefs[Keys.BG_LISTENING] ?: false,
-        sessionTimeoutMinutes = prefs[Keys.SESSION_TIMEOUT] ?: 30,
-        batterySaverThreshold = prefs[Keys.BATTERY_THRESHOLD] ?: 15,
+        sessionTimeoutMinutes = prefs[Keys.SESSION_TIMEOUT] ?: 0,
+        batterySaverThreshold = prefs[Keys.BATTERY_THRESHOLD] ?: 10,
         autoPauseOnThermal = prefs[Keys.THERMAL_PAUSE] ?: true,
         activeLlmModelId = prefs[Keys.ACTIVE_LLM_ID],
         llmBackend = prefs[Keys.LLM_BACKEND]?.let { runCatching { LlmBackendPref.valueOf(it) }.getOrNull() } ?: LlmBackendPref.CPU,
         maxTokens = prefs[Keys.MAX_TOKENS] ?: 512,
-        temperature = prefs[Keys.TEMPERATURE] ?: 0.7,
-        topK = prefs[Keys.TOP_K] ?: 20,
+        temperature = prefs[Keys.TEMPERATURE] ?: 0.78,
+        topK = prefs[Keys.TOP_K] ?: 24,
         topP = prefs[Keys.TOP_P] ?: 0.92,
         rememberContext = prefs[Keys.REMEMBER_CONTEXT] ?: true,
         autoSummarizeHistory = prefs[Keys.AUTO_SUMMARIZE] ?: true,
@@ -166,11 +183,15 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.FONT_SCALE] = next.fontScale.name
             prefs[Keys.HAPTICS] = next.hapticsEnabled
+            prefs[Keys.USER_NAME] = next.userName
             prefs[Keys.SELECTED_LANG] = next.selectedLanguage
             if (next.activeSttModelId != null) prefs[Keys.ACTIVE_STT_ID] = next.activeSttModelId else prefs.remove(Keys.ACTIVE_STT_ID)
+            prefs[Keys.SPEECH_ENGINE] = next.speechEngineMode.name
             prefs[Keys.WAKE_ENABLED] = next.wakeWordEnabled
             prefs[Keys.WAKE_SENSITIVITY] = next.wakeWordSensitivity.coerceIn(0.1f, 1.0f)
             prefs[Keys.CUSTOM_WAKE] = next.customWakePhrases
+            prefs[Keys.WAKE_CHIME] = next.wakeChimeEnabled
+            prefs[Keys.CONTINUOUS_CONV] = next.continuousConversation
             prefs[Keys.SHOW_LIVE_TRANSCRIPT] = next.showLiveTranscript
             prefs[Keys.SPEAK_REPLIES] = next.speakReplies
             prefs[Keys.TTS_GENDER] = next.ttsVoiceGender.name
