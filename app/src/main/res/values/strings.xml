@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JARVIS</string>
+    <string name="app_full_name">JARVIS – Local AI Assistant</string>
+    <string name="app_author">Developed by Meet Patel</string>
+    <string name="notif_channel_voice_name">Voice Assistant Service</string>
+    <string name="notif_channel_voice_desc">Shows when JARVIS microphone listening is active in the background.</string>
+    <string name="notif_channel_reminders_name">Reminders &amp; Alerts</string>
+    <string name="notif_channel_reminders_desc">Local offline reminders scheduled by JARVIS.</string>
+    <string name="notif_channel_reactivate_name">Assistant Status</string>
+    <string name="notif_channel_reactivate_desc">Gentle prompt to reactivate voice listening after device reboot.</string>
+</resources>

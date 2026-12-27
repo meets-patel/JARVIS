@@ -1,0 +1,27 @@
+# Gradle & Android Studio local files
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+*/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# Signing secrets (never commit release keystore passwords!)
+keystore.properties
+*.jks
+*.keystore
+
+# Large local models (never bundle in repo)
+*.litertlm
+*.task
+*.gguf
+*.bin
+*.zip
+
+# Generated delivery artifacts
+dist/

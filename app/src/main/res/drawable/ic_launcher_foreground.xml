@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer arc ring -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M54,22 A32,32 0 0,1 83,42" />
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M83,66 A32,32 0 0,1 54,86" />
+    <path
+        android:strokeColor="#2979FF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M54,86 A32,32 0 0,1 25,66" />
+    <path
+        android:strokeColor="#2979FF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M25,42 A32,32 0 0,1 54,22" />
+    <!-- Middle glowing ring -->
+    <path
+        android:strokeColor="#7AEFFF"
+        android:strokeWidth="2.2"
+        android:pathData="M54,54m-21,0a21,21 0,1 1,42 0a21,21 0,1 1,-42 0" />
+    <!-- Core triangles / reactor ticks -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,30 L56.5,35 L51.5,35 Z" />
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,78 L56.5,73 L51.5,73 Z" />
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M30,54 L35,56.5 L35,51.5 Z" />
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M78,54 L73,56.5 L73,51.5 Z" />
+    <!-- Core glow center -->
+    <path
+        android:fillColor="#00B8D4"
+        android:pathData="M54,54m-13,0a13,13 0,1 1,26 0a13,13 0,1 1,-26 0" />
+    <path
+        android:fillColor="#E0F7FA"
+        android:pathData="M54,54m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+</vector>
